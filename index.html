@@ -226,36 +226,39 @@ function renderLogin(){
   if(ls)ls.remove();
   const el=document.createElement("div");
   el.id="login-screen";
-  el.innerHTML=`<div class="login-logo fu"><div class="login-logo-icon">🏥</div><h1 class="login-title">Plantão Digital</h1><p class="login-sub">Passagem de plantão — Enfermagem</p></div><div class="login-card fu"><div style="margin-bottom:14px"><label class="label">Nome completo</label><input class="input" id="l-nome" type="text" placeholder="Ex: Wilson Oliveira" autocomplete="off"></div><div style="margin-bottom:14px"><label class="label">PIN (4 dígitos)</label><input class="input" id="l-pin" type="password" maxlength="4" inputmode="numeric" placeholder="••••"></div><div id="l-p2w" style="display:none;margin-bottom:14px"><label class="label">Confirmar PIN</label><input class="input" id="l-pin2" type="password" maxlength="4" inputmode="numeric" placeholder="••••"><p class="hint">✨ Primeiro acesso — escolha seu PIN</p></div><p class="err-msg" id="l-err" style="display:none"></p><button class="btn btn-primary btn-wide" id="l-btn">Entrar</button></div><p class="login-hint">Primeiro acesso? Digite seu nome e defina um PIN</p>`;
+  el.innerHTML=`<div class="login-logo fu"><div class="login-logo-icon">🏥</div><h1 class="login-title">Plantão Digital</h1><p class="login-sub">Passagem de plantão — Enfermagem</p></div><div class="login-card fu"><div style="margin-bottom:14px"><label class="label">DRT (Registro profissional) *</label><input class="input" id="l-drt" type="text" placeholder="Ex: 123456" autocomplete="off"></div><div style="margin-bottom:14px"><label class="label">PIN (4 dígitos) *</label><input class="input" id="l-pin" type="password" maxlength="4" inputmode="numeric" placeholder="••••"></div><div id="l-nomew" style="display:none;margin-bottom:14px"><label class="label">Nome completo *</label><input class="input" id="l-nome" type="text" placeholder="Ex: Wilson Oliveira" autocomplete="off"></div><div id="l-p2w" style="display:none;margin-bottom:14px"><label class="label">Confirmar PIN</label><input class="input" id="l-pin2" type="password" maxlength="4" inputmode="numeric" placeholder="••••"><p class="hint">✨ Primeiro acesso — escolha seu PIN e informe seu nome</p></div><p class="err-msg" id="l-err" style="display:none"></p><button class="btn btn-primary btn-wide" id="l-btn">Entrar</button></div><p class="login-hint">Primeiro acesso? Digite seu DRT e defina um PIN</p>`;
   document.body.appendChild(el);
   let isNew=false;
   const setE=m=>{const e=document.getElementById("l-err");e.textContent=m;e.style.display=m?"block":"none";};
-  document.getElementById("l-nome").addEventListener("input",()=>{isNew=false;document.getElementById("l-p2w").style.display="none";setE("");document.getElementById("l-btn").textContent="Entrar";});
+  document.getElementById("l-drt").addEventListener("input",()=>{isNew=false;document.getElementById("l-p2w").style.display="none";document.getElementById("l-nomew").style.display="none";setE("");document.getElementById("l-btn").textContent="Entrar";});
   document.getElementById("l-btn").addEventListener("click",async()=>{
-    const nome=document.getElementById("l-nome").value.trim();
+    const drt=document.getElementById("l-drt").value.trim();
     const pin=document.getElementById("l-pin").value;
     const pin2=document.getElementById("l-pin2").value;
+    const nome=(document.getElementById("l-nome")?document.getElementById("l-nome").value.trim():"");
     setE("");
-    if(!nome)return setE("Digite seu nome.");
+    if(!drt)return setE("Digite seu DRT.");
     if(!/^\d{4}$/.test(pin))return setE("O PIN deve ter 4 dígitos numéricos.");
-    if(nome.toUpperCase()==="ADMIN"&&pin===ADMIN_MASTER_PIN){await aLog("login","ADMIN",{master:true});doLogin({nome:"ADMIN",role:"admin",id:"admin-master"});return;}
+    if(drt.toUpperCase()==="ADMIN"&&pin===ADMIN_MASTER_PIN){await aLog("login","ADMIN",{master:true});doLogin({nome:"ADMIN",drt:"ADMIN",role:"admin",id:"admin-master"});return;}
     const btn=document.getElementById("l-btn");btn.disabled=true;btn.textContent="Entrando...";
     try{
-      const snap=await db.collection("usuarios").where("nome","==",nome).limit(1).get();
+      const snap=await db.collection("usuarios").where("drt","==",drt).limit(1).get();
       if(snap.empty){
-        if(!isNew){isNew=true;document.getElementById("l-p2w").style.display="block";setE("Usuário não encontrado — confirme o PIN para criar sua conta.");btn.textContent="Criar conta e entrar";btn.disabled=false;return;}
+        if(!isNew){isNew=true;document.getElementById("l-p2w").style.display="block";document.getElementById("l-nomew").style.display="block";setE("DRT não encontrado — informe seu nome e confirme o PIN para criar sua conta.");btn.textContent="Criar conta e entrar";btn.disabled=false;return;}
+        if(!nome){setE("Digite seu nome completo para o cadastro.");btn.disabled=false;btn.textContent="Criar conta e entrar";return;}
         if(pin!==pin2){setE("Os PINs não coincidem.");btn.disabled=false;btn.textContent="Criar conta e entrar";return;}
-        const ref=await db.collection("usuarios").add({nome,pin,role:"tecnico",ativo:true,criadoEm:firebase.firestore.FieldValue.serverTimestamp()});
-        await aLog("cadastro",nome,{userId:ref.id});doLogin({nome,role:"tecnico",id:ref.id});
+        const ref=await db.collection("usuarios").add({nome,drt,pin,role:"tecnico",ativo:true,criadoEm:firebase.firestore.FieldValue.serverTimestamp()});
+        await aLog("cadastro",nome,{userId:ref.id,drt});doLogin({nome,drt,role:"tecnico",id:ref.id});
       }else{
         const doc=snap.docs[0];const u=doc.data();
         if(u.ativo===false){setE("Conta desativada. Fale com o administrador.");btn.disabled=false;btn.textContent="Entrar";return;}
         if(u.pin!==pin){setE("PIN incorreto.");btn.disabled=false;btn.textContent="Entrar";return;}
-        await aLog("login",nome,{userId:doc.id});doLogin({nome,role:u.role||"tecnico",id:doc.id});
+        await aLog("login",u.nome,{userId:doc.id});doLogin({nome:u.nome,drt:u.drt||drt,role:u.role||"tecnico",id:doc.id});
       }
     }catch(e){console.error(e);setE("Erro de conexão. Verifique sua internet.");btn.disabled=false;btn.textContent=isNew?"Criar conta e entrar":"Entrar";}
   });
-  ["l-nome","l-pin","l-pin2"].forEach(id=>document.getElementById(id).addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("l-btn").click();}));
+  ["l-drt","l-pin","l-pin2"].forEach(id=>document.getElementById(id)?.addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("l-btn").click();}));
+  document.getElementById("l-nome")?.addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("l-btn").click();});
 }
 
 function doLogin(u){currentUser=u;sessionStorage.setItem("pd_user",JSON.stringify(u));const ls=document.getElementById("login-screen");if(ls)ls.remove();startApp();}
@@ -265,7 +268,7 @@ function startApp(){const a=document.getElementById("app");a.style.display="bloc
 /* TECH */
 function renderTech(){
   const a=document.getElementById("app");
-  a.innerHTML=`<div class="header"><div class="header-logo"><div class="header-icon">🏥</div><div><div class="header-title">Plantão Digital</div><div class="header-sub">Olá, ${h(currentUser.nome)}</div></div></div><div style="display:flex;gap:8px;align-items:center"><span id="t-badge" style="display:none" class="badge-red">0</span><button class="btn btn-ghost" style="padding:6px 12px;font-size:12px" onclick="logout()">Sair</button></div></div><div class="tabs"><button class="tab active" id="tab-ver" onclick="techTab('ver')">📋 Pendências</button><button class="tab" id="tab-add" onclick="techTab('add')">➕ Registrar</button></div><div class="content"><div id="tech-ver"></div><div id="tech-add" style="display:none"></div></div>`;
+  a.innerHTML=`<div class="header"><div class="header-logo"><div class="header-icon">🏥</div><div><div class="header-title">Plantão Digital</div><div class="header-sub">Olá, ${h(currentUser.nome)}${currentUser.drt?" — DRT: "+h(currentUser.drt):""}</div></div></div><div style="display:flex;gap:8px;align-items:center"><span id="t-badge" style="display:none" class="badge-red">0</span><button class="btn btn-ghost" style="padding:6px 12px;font-size:12px" onclick="logout()">Sair</button></div></div><div class="tabs"><button class="tab active" id="tab-ver" onclick="techTab('ver')">📋 Pendências</button><button class="tab" id="tab-add" onclick="techTab('add')">➕ Registrar</button></div><div class="content"><div id="tech-ver"></div><div id="tech-add" style="display:none"></div></div>`;
   renderAddForm("tech-add",()=>{toast("✅ Pendência registrada!");techTab("ver");});
   const unsub=db.collection("pendencias").orderBy("criadoEm","desc").onSnapshot(s=>{
     pendencias=s.docs.map(d=>({id:d.id,...d.data()}));
@@ -360,7 +363,7 @@ function adminTab(t){["pend","team","logs"].forEach(x=>{document.getElementById(
 
 function updateStats(){const s=document.getElementById("admin-stats");if(!s)return;const np=pendencias.filter(p=>p.status==="pendente").length,na=pendencias.filter(p=>p.status==="pendente"&&p.prioridade==="alta").length,nr=pendencias.filter(p=>p.status==="resolvido").length,nu=usuarios.length;s.innerHTML=[{n:np,l:"Pendentes",c:"#ffab40",i:"⏳"},{n:na,l:"Alta prior.",c:"#ff5252",i:"🔴"},{n:nr,l:"Resolvidas",c:"#69f0ae",i:"✅"},{n:nu,l:"Técnicos",c:"#40c4ff",i:"👥"}].map(({n,l,c,i})=>`<div class="stat-card"><div class="stat-num" style="color:${c}">${n}</div><div class="stat-lbl">${i} ${l}</div></div>`).join("");}
 
-function renderTeam(){const c=document.getElementById("admin-team");if(!c)return;c.innerHTML=`<p style="font-size:11px;color:#4d7090;margin-bottom:12px">${usuarios.length} usuário(s) cadastrado(s)</p>`+usuarios.map(u=>`<div class="user-card" style="opacity:${u.ativo===false?0.5:1}"><div class="user-icon ${u.role==="admin"?"admin-i":"tech-i"}">${u.role==="admin"?"⚙️":"👤"}</div><div style="flex:1"><div class="user-name">${h(u.nome)}</div><div class="user-chips"><span class="${u.role==="admin"?"chip-admin":"chip-tech"}">${u.role||"tecnico"}</span><span class="${u.ativo!==false?"chip-ativo":"chip-inativo"}">${u.ativo!==false?"Ativo":"Inativo"}</span>${u.criadoEm?`<span style="font-size:10px;color:#4d7090">desde ${fmt(u.criadoEm,true)}</span>`:""}</div></div><div class="user-actions"><button class="mini-btn" style="color:${u.ativo!==false?"#ff8a80":"#69f0ae"};border-color:${u.ativo!==false?"rgba(255,82,82,.3)":"rgba(105,240,174,.3)"}" onclick="toggleAtivo('${u.id}',${u.ativo!==false})">${u.ativo!==false?"Desativar":"Ativar"}</button><button class="mini-btn" style="color:#b388ff;border-color:rgba(179,136,255,.3)" onclick="altPapel('${u.id}','${u.role||"tecnico"}')">${(u.role||"tecnico")==="admin"?"→ Técnico":"→ Admin"}</button><button class="mini-btn" style="color:#ffd740;border-color:rgba(255,215,64,.3)" onclick="resetPin('${u.id}','${h(u.nome)}')">Reset PIN</button></div></div>`).join("");}
+function renderTeam(){const c=document.getElementById("admin-team");if(!c)return;c.innerHTML=`<p style="font-size:11px;color:#4d7090;margin-bottom:12px">${usuarios.length} usuário(s) cadastrado(s)</p>`+usuarios.map(u=>`<div class="user-card" style="opacity:${u.ativo===false?0.5:1}"><div class="user-icon ${u.role==="admin"?"admin-i":"tech-i"}">${u.role==="admin"?"⚙️":"👤"}</div><div style="flex:1"><div class="user-name">${h(u.nome)}${u.drt?` <span style="font-size:11px;color:#4d7090;font-weight:400">DRT: ${h(u.drt)}</span>`:""}</div><div class="user-chips"><span class="${u.role==="admin"?"chip-admin":"chip-tech"}">${u.role||"tecnico"}</span><span class="${u.ativo!==false?"chip-ativo":"chip-inativo"}">${u.ativo!==false?"Ativo":"Inativo"}</span>${u.criadoEm?`<span style="font-size:10px;color:#4d7090">desde ${fmt(u.criadoEm,true)}</span>`:""}</div></div><div class="user-actions"><button class="mini-btn" style="color:${u.ativo!==false?"#ff8a80":"#69f0ae"};border-color:${u.ativo!==false?"rgba(255,82,82,.3)":"rgba(105,240,174,.3)"}" onclick="toggleAtivo('${u.id}',${u.ativo!==false})">${u.ativo!==false?"Desativar":"Ativar"}</button><button class="mini-btn" style="color:#b388ff;border-color:rgba(179,136,255,.3)" onclick="altPapel('${u.id}','${u.role||"tecnico"}')">${(u.role||"tecnico")==="admin"?"→ Técnico":"→ Admin"}</button><button class="mini-btn" style="color:#ffd740;border-color:rgba(255,215,64,.3)" onclick="resetPin('${u.id}','${h(u.nome)}')">Reset PIN</button></div></div>`).join("");}
 
 async function toggleAtivo(uid,cur){await db.collection("usuarios").doc(uid).update({ativo:!cur});await aLog("alterou_usuario",currentUser.nome,{userId:uid,ativo:!cur});toast(!cur?"✅ Usuário ativado":"⛔ Usuário desativado");}
 async function altPapel(uid,cur){const r=cur==="admin"?"tecnico":"admin";await db.collection("usuarios").doc(uid).update({role:r});await aLog("alterou_papel",currentUser.nome,{userId:uid,role:r});toast("✅ Papel → "+r);}
